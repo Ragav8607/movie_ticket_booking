@@ -1,0 +1,22 @@
+FROM node:20-alpine AS builder
+WORKDIR /app
+COPY package*.json turbo.json tsconfig.json ./
+COPY packages/types ./packages/types
+COPY packages/database ./packages/database
+COPY packages/common ./packages/common
+COPY packages/config ./packages/config
+COPY apps/user-service ./apps/user-service
+RUN npm ci --workspace=apps/user-service --workspace=packages/types --workspace=packages/database --workspace=packages/common --workspace=packages/config
+RUN cd packages/database && npx prisma generate
+RUN npm run build --workspace=apps/user-service
+FROM node:20-alpine AS runner
+WORKDIR /app
+ENV NODE_ENV=production
+COPY --from=builder /app/apps/user-service/dist ./dist
+COPY --from=builder /app/apps/user-service/package.json ./
+COPY --from=builder /app/node_modules ./node_modules
+COPY --from=builder /app/packages/database/prisma ./prisma
+RUN addgroup --system --gid 1001 nodejs && adduser --system --uid 1001 nestjs
+USER nestjs
+EXPOSE 3002
+CMD ["node", "dist/main"]

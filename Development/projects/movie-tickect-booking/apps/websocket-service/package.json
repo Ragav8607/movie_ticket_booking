@@ -1,0 +1,14 @@
+{
+  "name": "@movie-ticket/websocket-service",
+  "version": "1.0.0",
+  "scripts": { "build": "nest build", "dev": "nest start --watch", "start": "node dist/main" },
+  "dependencies": {
+    "@movie-ticket/common": "*", "@movie-ticket/kafka": "*", "@movie-ticket/redis": "*", "@movie-ticket/types": "*",
+    "@nestjs/common": "^10.3.3", "@nestjs/config": "^3.2.0", "@nestjs/core": "^10.3.3",
+    "@nestjs/platform-socket.io": "^10.3.3", "@nestjs/websockets": "^10.3.3",
+    "reflect-metadata": "^0.2.1", "rxjs": "^7.8.1", "socket.io": "^4.7.4"
+  },
+  "devDependencies": {
+    "@nestjs/cli": "^10.3.2", "@types/node": "^20.11.0", "typescript": "^5.3.3"
+  }
+}

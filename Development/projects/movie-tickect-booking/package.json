@@ -1,0 +1,42 @@
+{
+  "name": "movie-ticket-booking",
+  "version": "1.0.0",
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "node scripts/workspaces.js dev --services=api-gateway,auth-service,movie-service,theater-service,show-service,inventory-service,booking-service,payment-service,search-service,analytics-service",
+    "dev:core": "node scripts/workspaces.js dev --services=api-gateway,auth-service,movie-service,theater-service,show-service,inventory-service,search-service",
+    "dev:all": "node scripts/workspaces.js dev --all",
+    "frontend:dev": "npm --prefix frontend run dev",
+    "build": "node scripts/workspaces.js build",
+    "test": "node scripts/workspaces.js test",
+    "test:e2e": "node scripts/workspaces.js test:e2e",
+    "lint": "node scripts/workspaces.js lint",
+    "format": "prettier --write \"**/*.ts\"",
+    "clean": "node scripts/workspaces.js clean && rm -rf node_modules",
+    "db:generate": "cd packages/database && npx prisma generate",
+    "db:migrate": "cd packages/database && npx prisma migrate dev",
+    "db:push": "cd packages/database && npx prisma db push",
+    "db:seed": "node packages/database/prisma/seed.js",
+    "db:studio": "cd packages/database && npx prisma studio",
+    "docker:up": "docker-compose up -d",
+    "docker:down": "docker-compose down",
+    "docker:logs": "docker-compose logs -f"
+  },
+  "devDependencies": {
+    "@types/node": "^20.11.0",
+    "@types/passport-jwt": "^4.0.1",
+    "passport-jwt": "^4.0.1",
+    "prettier": "^3.2.4",
+    "turbo": "^1.12.4",
+    "typescript": "^5.3.3"
+  },
+  "engines": {
+    "node": ">=20.0.0",
+    "npm": ">=10.0.0"
+  },
+  "packageManager": "npm@10.2.4"
+}

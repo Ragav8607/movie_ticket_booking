@@ -1,0 +1,391 @@
+// datasource & generator
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+// ============================================================
+// ENUMS
+// ============================================================
+
+enum UserRole {
+  USER
+  ADMIN
+  THEATER_OWNER
+}
+
+enum BookingStatus {
+  INITIATED
+  LOCKED
+  PAYMENT_PENDING
+  CONFIRMED
+  FAILED
+  CANCELLED
+  REFUNDED
+}
+
+enum PaymentStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+  REFUNDED
+  PARTIALLY_REFUNDED
+}
+
+enum PaymentProvider {
+  RAZORPAY
+  STRIPE
+}
+
+enum SeatType {
+  STANDARD
+  PREMIUM
+  RECLINER
+  VIP
+}
+
+enum SeatStatus {
+  AVAILABLE
+  LOCKED
+  BOOKED
+  UNAVAILABLE
+}
+
+enum ShowStatus {
+  SCHEDULED
+  ONGOING
+  COMPLETED
+  CANCELLED
+}
+
+enum NotificationChannel {
+  EMAIL
+  SMS
+  PUSH
+}
+
+enum NotificationStatus {
+  PENDING
+  SENT
+  FAILED
+}
+
+// ============================================================
+// MODELS
+// ============================================================
+
+model User {
+  id                String         @id @default(cuid())
+  email             String         @unique
+  phone             String?        @unique
+  passwordHash      String
+  firstName         String
+  lastName          String
+  role              UserRole       @default(USER)
+  isActive          Boolean        @default(true)
+  isEmailVerified   Boolean        @default(false)
+  isPhoneVerified   Boolean        @default(false)
+  profilePicture    String?
+  dateOfBirth       DateTime?
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
+  refreshTokens     RefreshToken[]
+  bookings          Booking[]
+  notifications     Notification[]
+  favoriteMovies    FavoriteMovie[]
+  deviceTokens      DeviceToken[]
+
+  @@index([email])
+  @@index([phone])
+  @@map("users")
+}
+
+model RefreshToken {
+  id          String   @id @default(cuid())
+  token       String   @unique
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt   DateTime
+  isRevoked   Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  ipAddress   String?
+  userAgent   String?
+
+  @@index([token])
+  @@index([userId])
+  @@map("refresh_tokens")
+}
+
+model DeviceToken {
+  id         String   @id @default(cuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  token      String   @unique
+  platform   String
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([userId])
+  @@map("device_tokens")
+}
+
+model Movie {
+  id              String          @id @default(cuid())
+  title           String
+  description     String?
+  releaseDate     DateTime?
+  duration        Int             // in minutes
+  language        String[]
+  genres          String[]
+  rating          Float?          @default(0)
+  totalRatings    Int             @default(0)
+  posterUrl       String?
+  trailerUrl      String?
+  isActive        Boolean         @default(true)
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+  cast            CastMember[]
+  shows           Show[]
+  favorites       FavoriteMovie[]
+
+  @@index([title])
+  @@index([isActive])
+  @@map("movies")
+}
+
+model CastMember {
+  id          String   @id @default(cuid())
+  movieId     String
+  movie       Movie    @relation(fields: [movieId], references: [id], onDelete: Cascade)
+  name        String
+  role        String   // actor, director, producer etc.
+  character   String?
+  photoUrl    String?
+  createdAt   DateTime @default(now())
+
+  @@index([movieId])
+  @@map("cast_members")
+}
+
+model FavoriteMovie {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  movieId   String
+  movie     Movie    @relation(fields: [movieId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([userId, movieId])
+  @@map("favorite_movies")
+}
+
+model Theater {
+  id           String     @id @default(cuid())
+  name         String
+  address      String
+  city         String
+  state        String
+  country      String     @default("India")
+  pincode      String
+  latitude     Float?
+  longitude    Float?
+  amenities    String[]
+  isActive     Boolean    @default(true)
+  ownerId      String?
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+  screens      Screen[]
+
+  @@index([city])
+  @@index([isActive])
+  @@map("theaters")
+}
+
+model Screen {
+  id           String   @id @default(cuid())
+  theaterId    String
+  theater      Theater  @relation(fields: [theaterId], references: [id], onDelete: Cascade)
+  name         String
+  capacity     Int
+  screenType   String   // IMAX, 4DX, STANDARD, etc.
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  seats        Seat[]
+  shows        Show[]
+
+  @@index([theaterId])
+  @@map("screens")
+}
+
+model Seat {
+  id           String        @id @default(cuid())
+  screenId     String
+  screen       Screen        @relation(fields: [screenId], references: [id], onDelete: Cascade)
+  row          String
+  column       Int
+  seatNumber   String        // e.g. "A1", "B12"
+  seatType     SeatType      @default(STANDARD)
+  isActive     Boolean       @default(true)
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  showSeats    ShowSeat[]
+  bookingSeats BookingSeat[]
+
+  @@unique([screenId, row, column])
+  @@index([screenId])
+  @@map("seats")
+}
+
+model Show {
+  id            String     @id @default(cuid())
+  movieId       String
+  movie         Movie      @relation(fields: [movieId], references: [id])
+  screenId      String
+  screen        Screen     @relation(fields: [screenId], references: [id])
+  startTime     DateTime
+  endTime       DateTime
+  language      String
+  format        String     @default("2D") // 2D, 3D, IMAX, 4DX
+  status        ShowStatus @default(SCHEDULED)
+  basePrice     Float
+  isActive      Boolean    @default(true)
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
+  showSeats     ShowSeat[]
+  bookings      Booking[]
+
+  @@index([movieId])
+  @@index([screenId])
+  @@index([startTime])
+  @@index([status])
+  @@map("shows")
+}
+
+model ShowSeat {
+  id        String     @id @default(cuid())
+  showId    String
+  show      Show       @relation(fields: [showId], references: [id], onDelete: Cascade)
+  seatId    String
+  seat      Seat       @relation(fields: [seatId], references: [id])
+  price     Float
+  status    SeatStatus @default(AVAILABLE)
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+
+  @@unique([showId, seatId])
+  @@index([showId])
+  @@index([status])
+  @@map("show_seats")
+}
+
+model Booking {
+  id              String        @id @default(cuid())
+  bookingRef      String        @unique @default(cuid())
+  userId          String
+  user            User          @relation(fields: [userId], references: [id])
+  showId          String
+  show            Show          @relation(fields: [showId], references: [id])
+  status          BookingStatus @default(INITIATED)
+  totalAmount     Float
+  convenienceFee  Float         @default(0)
+  taxes           Float         @default(0)
+  grandTotal      Float
+  idempotencyKey  String        @unique
+  lockToken       String?
+  expiresAt       DateTime?
+  confirmedAt     DateTime?
+  cancelledAt     DateTime?
+  cancellationReason String?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+  bookingSeats    BookingSeat[]
+  payments        Payment[]
+
+  @@index([userId])
+  @@index([showId])
+  @@index([status])
+  @@index([bookingRef])
+  @@map("bookings")
+}
+
+model BookingSeat {
+  id        String  @id @default(cuid())
+  bookingId String
+  booking   Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  seatId    String
+  seat      Seat    @relation(fields: [seatId], references: [id])
+  price     Float
+
+  @@unique([bookingId, seatId])
+  @@index([bookingId])
+  @@map("booking_seats")
+}
+
+model Payment {
+  id                  String          @id @default(cuid())
+  bookingId           String
+  booking             Booking         @relation(fields: [bookingId], references: [id])
+  userId              String
+  amount              Float
+  currency            String          @default("INR")
+  status              PaymentStatus   @default(PENDING)
+  provider            PaymentProvider
+  providerOrderId     String?
+  providerPaymentId   String?
+  providerSignature   String?
+  refundId            String?
+  refundAmount        Float?
+  refundedAt          DateTime?
+  failureReason       String?
+  metadata            Json?
+  createdAt           DateTime        @default(now())
+  updatedAt           DateTime        @updatedAt
+
+  @@index([bookingId])
+  @@index([userId])
+  @@index([status])
+  @@index([providerPaymentId])
+  @@map("payments")
+}
+
+model Notification {
+  id        String              @id @default(cuid())
+  userId    String
+  user      User                @relation(fields: [userId], references: [id])
+  channel   NotificationChannel
+  template  String
+  subject   String?
+  body      String
+  status    NotificationStatus  @default(PENDING)
+  sentAt    DateTime?
+  error     String?
+  metadata  Json?
+  createdAt DateTime            @default(now())
+  updatedAt DateTime            @updatedAt
+
+  @@index([userId])
+  @@index([status])
+  @@map("notifications")
+}
+
+model AnalyticsEvent {
+  id          String   @id @default(cuid())
+  eventType   String
+  userId      String?
+  showId      String?
+  bookingId   String?
+  revenue     Float?
+  seats       Int?
+  metadata    Json?
+  createdAt   DateTime @default(now())
+
+  @@index([eventType])
+  @@index([createdAt])
+  @@map("analytics_events")
+}

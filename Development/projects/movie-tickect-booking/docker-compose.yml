@@ -1,0 +1,433 @@
+x-app-env: &app-env
+  DATABASE_URL: postgresql://postgres:postgres@postgres:5432/movie_ticket_booking
+  REDIS_HOST: redis
+  REDIS_PORT: 6379
+  KAFKA_BROKERS: kafka:29092
+  OPENSEARCH_NODE: http://opensearch:9200
+  OPENSEARCH_USERNAME: ''
+  OPENSEARCH_PASSWORD: ''
+
+services:
+  # ============================================================
+  # INFRASTRUCTURE
+  # ============================================================
+
+  postgres:
+    image: postgres:16-alpine
+    container_name: mtb-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: movie_ticket_booking
+    ports:
+      - '5432:5432'
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./scripts/init.sql:/docker-entrypoint-initdb.d/init.sql
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U postgres']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - mtb-network
+
+  redis:
+    image: redis:7-alpine
+    container_name: mtb-redis
+    restart: unless-stopped
+    command: redis-server --appendonly yes --requirepass ""
+    ports:
+      - '6379:6379'
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - mtb-network
+
+  zookeeper:
+    image: confluentinc/cp-zookeeper:7.6.0
+    container_name: mtb-zookeeper
+    restart: unless-stopped
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+      ZOOKEEPER_TICK_TIME: 2000
+    ports:
+      - '2181:2181'
+    volumes:
+      - zookeeper_data:/var/lib/zookeeper/data
+      - zookeeper_logs:/var/lib/zookeeper/log
+    networks:
+      - mtb-network
+
+  kafka:
+    image: confluentinc/cp-kafka:7.6.0
+    container_name: mtb-kafka
+    restart: unless-stopped
+    depends_on:
+      - zookeeper
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:29092,PLAINTEXT_HOST://localhost:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: 'true'
+      KAFKA_LOG_RETENTION_HOURS: 168
+    ports:
+      - '9092:9092'
+    volumes:
+      - kafka_data:/var/lib/kafka/data
+    healthcheck:
+      test: ['CMD', 'kafka-broker-api-versions', '--bootstrap-server', 'localhost:9092']
+      interval: 30s
+      timeout: 10s
+      retries: 5
+    networks:
+      - mtb-network
+
+  kafka-ui:
+    image: provectuslabs/kafka-ui:latest
+    container_name: mtb-kafka-ui
+    restart: unless-stopped
+    depends_on:
+      - kafka
+    environment:
+      KAFKA_CLUSTERS_0_NAME: local
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:29092
+      KAFKA_CLUSTERS_0_ZOOKEEPER: zookeeper:2181
+    ports:
+      - '8080:8080'
+    networks:
+      - mtb-network
+
+  opensearch:
+    image: opensearchproject/opensearch:2.12.0
+    container_name: mtb-opensearch
+    restart: unless-stopped
+    environment:
+      - cluster.name=mtb-cluster
+      - node.name=mtb-opensearch
+      - discovery.type=single-node
+      - bootstrap.memory_lock=true
+      - OPENSEARCH_JAVA_OPTS=-Xms512m -Xmx512m
+      - plugins.security.disabled=true
+    ulimits:
+      memlock:
+        soft: -1
+        hard: -1
+    ports:
+      - '9200:9200'
+      - '9600:9600'
+    volumes:
+      - opensearch_data:/usr/share/opensearch/data
+    healthcheck:
+      test: ['CMD-SHELL', 'curl -s http://localhost:9200/_cluster/health | grep -q green']
+      interval: 30s
+      timeout: 10s
+      retries: 10
+    networks:
+      - mtb-network
+
+  opensearch-dashboards:
+    image: opensearchproject/opensearch-dashboards:2.12.0
+    container_name: mtb-opensearch-dashboards
+    restart: unless-stopped
+    depends_on:
+      - opensearch
+    environment:
+      OPENSEARCH_HOSTS: '["http://opensearch:9200"]'
+      DISABLE_SECURITY_DASHBOARDS_PLUGIN: 'true'
+    ports:
+      - '5601:5601'
+    networks:
+      - mtb-network
+
+  # ============================================================
+  # APPLICATIONS
+  # ============================================================
+
+  api-gateway:
+    build:
+      context: .
+      dockerfile: apps/api-gateway/Dockerfile
+    container_name: mtb-api-gateway
+    restart: unless-stopped
+    depends_on:
+      - redis
+      - auth-service
+      - user-service
+      - movie-service
+    env_file: .env
+    environment:
+      <<: *app-env
+      NODE_ENV: production
+      API_GATEWAY_PORT: 3000
+      AUTH_SERVICE_URL: http://auth-service:3001
+      USER_SERVICE_URL: http://user-service:3002
+      MOVIE_SERVICE_URL: http://movie-service:3003
+      THEATER_SERVICE_URL: http://theater-service:3004
+      SHOW_SERVICE_URL: http://show-service:3005
+      INVENTORY_SERVICE_URL: http://inventory-service:3006
+      BOOKING_SERVICE_URL: http://booking-service:3007
+      PAYMENT_SERVICE_URL: http://payment-service:3008
+      SEARCH_SERVICE_URL: http://search-service:3011
+      ANALYTICS_SERVICE_URL: http://analytics-service:3012
+    ports:
+      - '3000:3000'
+    networks:
+      - mtb-network
+
+  auth-service:
+    build:
+      context: .
+      dockerfile: apps/auth-service/Dockerfile
+    container_name: mtb-auth-service
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    env_file: .env
+    environment:
+      <<: *app-env
+      NODE_ENV: production
+      AUTH_SERVICE_PORT: 3001
+    ports:
+      - '3001:3001'
+    networks:
+      - mtb-network
+
+  user-service:
+    build:
+      context: .
+      dockerfile: apps/user-service/Dockerfile
+    container_name: mtb-user-service
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    env_file: .env
+    environment:
+      <<: *app-env
+      NODE_ENV: production
+      USER_SERVICE_PORT: 3002
+    ports:
+      - '3002:3002'
+    networks:
+      - mtb-network
+
+  movie-service:
+    build:
+      context: .
+      dockerfile: apps/movie-service/Dockerfile
+    container_name: mtb-movie-service
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    env_file: .env
+    environment:
+      <<: *app-env
+      NODE_ENV: production
+      MOVIE_SERVICE_PORT: 3003
+    ports:
+      - '3003:3003'
+    networks:
+      - mtb-network
+
+  theater-service:
+    build:
+      context: .
+      dockerfile: apps/theater-service/Dockerfile
+    container_name: mtb-theater-service
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    env_file: .env
+    environment:
+      <<: *app-env
+      NODE_ENV: production
+      THEATER_SERVICE_PORT: 3004
+    ports:
+      - '3004:3004'
+    networks:
+      - mtb-network
+
+  show-service:
+    build:
+      context: .
+      dockerfile: apps/show-service/Dockerfile
+    container_name: mtb-show-service
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    env_file: .env
+    environment:
+      <<: *app-env
+      NODE_ENV: production
+      SHOW_SERVICE_PORT: 3005
+    ports:
+      - '3005:3005'
+    networks:
+      - mtb-network
+
+  inventory-service:
+    build:
+      context: .
+      dockerfile: apps/inventory-service/Dockerfile
+    container_name: mtb-inventory-service
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    env_file: .env
+    environment:
+      <<: *app-env
+      NODE_ENV: production
+      INVENTORY_SERVICE_PORT: 3006
+    ports:
+      - '3006:3006'
+    networks:
+      - mtb-network
+
+  booking-service:
+    build:
+      context: .
+      dockerfile: apps/booking-service/Dockerfile
+    container_name: mtb-booking-service
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    env_file: .env
+    environment:
+      <<: *app-env
+      NODE_ENV: production
+      BOOKING_SERVICE_PORT: 3007
+    ports:
+      - '3007:3007'
+    networks:
+      - mtb-network
+
+  payment-service:
+    build:
+      context: .
+      dockerfile: apps/payment-service/Dockerfile
+    container_name: mtb-payment-service
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    env_file: .env
+    environment:
+      <<: *app-env
+      NODE_ENV: production
+      PAYMENT_SERVICE_PORT: 3008
+    ports:
+      - '3008:3008'
+    networks:
+      - mtb-network
+
+  notification-service:
+    build:
+      context: .
+      dockerfile: apps/notification-service/Dockerfile
+    container_name: mtb-notification-service
+    restart: unless-stopped
+    depends_on:
+      - kafka
+    env_file: .env
+    environment:
+      <<: *app-env
+      NODE_ENV: production
+      NOTIFICATION_SERVICE_PORT: 3009
+    ports:
+      - '3009:3009'
+    networks:
+      - mtb-network
+
+  websocket-service:
+    build:
+      context: .
+      dockerfile: apps/websocket-service/Dockerfile
+    container_name: mtb-websocket-service
+    restart: unless-stopped
+    depends_on:
+      redis:
+        condition: service_healthy
+    env_file: .env
+    environment:
+      <<: *app-env
+      NODE_ENV: production
+      WEBSOCKET_SERVICE_PORT: 3010
+    ports:
+      - '3010:3010'
+    networks:
+      - mtb-network
+
+  search-service:
+    build:
+      context: .
+      dockerfile: apps/search-service/Dockerfile
+    container_name: mtb-search-service
+    restart: unless-stopped
+    depends_on:
+      - opensearch
+    env_file: .env
+    environment:
+      <<: *app-env
+      NODE_ENV: production
+      SEARCH_SERVICE_PORT: 3011
+    ports:
+      - '3011:3011'
+    networks:
+      - mtb-network
+
+  analytics-service:
+    build:
+      context: .
+      dockerfile: apps/analytics-service/Dockerfile
+    container_name: mtb-analytics-service
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    env_file: .env
+    environment:
+      <<: *app-env
+      NODE_ENV: production
+      ANALYTICS_SERVICE_PORT: 3012
+    ports:
+      - '3012:3012'
+    networks:
+      - mtb-network
+
+volumes:
+  postgres_data:
+  redis_data:
+  zookeeper_data:
+  zookeeper_logs:
+  kafka_data:
+  opensearch_data:
+
+networks:
+  mtb-network:
+    driver: bridge

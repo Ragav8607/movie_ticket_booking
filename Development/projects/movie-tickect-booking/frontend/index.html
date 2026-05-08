@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Movie Ticket Booking</title>
+    <link rel="stylesheet" href="./styles.css?v=8" />
+  </head>
+  <body>
+    <div class="app">
+      <header class="topbar">
+        <a class="brand" href="#movies" aria-label="Movie Ticket Booking">
+          <span class="brand-icon">▶</span>
+          <span>
+            <strong>MovieTicket</strong>
+            <small>Book seats in seconds</small>
+          </span>
+        </a>
+
+        <nav class="nav" aria-label="Main navigation">
+          <a href="#movies">Movies</a>
+          <a href="#showtimes">Showtimes</a>
+          <a href="#tickets">Tickets</a>
+          <a id="adminNavLink" href="#admin">Admin</a>
+        </nav>
+
+        <div class="top-actions">
+          <button id="healthButton" class="icon-button" title="Check backend health" aria-label="Check backend health">●</button>
+          <button id="accountButton" class="secondary-button">Sign in</button>
+        </div>
+      </header>
+
+      <main>
+        <section id="hero" class="hero">
+          <div class="hero-media" id="heroMedia"></div>
+          <div class="hero-content">
+            <span class="eyebrow">Now booking in Chennai</span>
+            <h1 id="heroTitle">Find a film, pick your show, choose your seats.</h1>
+            <p id="heroCopy">A complete booking flow wired to your NestJS microservices through the API gateway.</p>
+            <div class="hero-actions">
+              <a class="primary-button" href="#movies">Browse movies</a>
+              <button id="quickSeedLogin" class="secondary-button">Use demo login</button>
+            </div>
+          </div>
+        </section>
+
+        <section class="search-band" id="movies">
+          <div class="search-field">
+            <label for="searchInput">Search</label>
+            <input id="searchInput" type="search" placeholder="Movie, genre, theater" />
+          </div>
+          <div class="search-field">
+            <label for="cityInput">City</label>
+            <select id="cityInput">
+              <option value="Chennai">Chennai</option>
+              <option value="Bengaluru">Bengaluru</option>
+              <option value="Mumbai">Mumbai</option>
+              <option value="Hyderabad">Hyderabad</option>
+              <option value="Delhi">Delhi</option>
+            </select>
+          </div>
+          <div class="search-field">
+            <label for="dateInput">Date</label>
+            <select id="dateInput"></select>
+          </div>
+          <button id="refreshButton" class="primary-button">Refresh shows & seats</button>
+        </section>
+
+        <section class="section-head">
+          <div>
+            <span class="eyebrow">In cinemas</span>
+            <h2>Now Showing</h2>
+          </div>
+          <div id="movieMeta" class="muted">Loading movies</div>
+        </section>
+
+        <section id="movieGrid" class="movie-grid" aria-live="polite"></section>
+
+        <section id="showtimes" class="booking-layout">
+          <aside class="movie-detail" id="movieDetail">
+            <div class="empty-state">
+              <strong>Select a movie</strong>
+              <span>Movie details and matching showtimes will appear here.</span>
+            </div>
+          </aside>
+
+          <section class="show-panel">
+            <div class="section-head compact">
+              <div>
+                <span class="eyebrow">Pick a time</span>
+                <h2>Showtimes</h2>
+              </div>
+              <button id="clearSelection" class="secondary-button">Clear</button>
+            </div>
+            <div id="showtimeList" class="showtime-list"></div>
+          </section>
+        </section>
+
+        <section id="tickets" class="seat-booking">
+          <div class="section-head compact">
+            <div>
+              <span class="eyebrow">Choose seats</span>
+              <h2 id="seatTitle">Seat Map</h2>
+            </div>
+            <div id="seatLegend" class="seat-legend">
+              <span><i class="available"></i>Available</span>
+              <span><i class="selected"></i>Selected</span>
+              <span><i class="booked"></i>Booked</span>
+            </div>
+          </div>
+
+          <div class="seat-layout">
+            <div>
+              <div class="screen">Screen</div>
+              <div id="seatMap" class="seat-map"></div>
+            </div>
+
+            <aside class="ticket-summary">
+              <h3>Your Ticket</h3>
+              <dl>
+                <div><dt>Movie</dt><dd id="summaryMovie">-</dd></div>
+                <div><dt>Theater</dt><dd id="summaryTheater">-</dd></div>
+                <div><dt>Showtime</dt><dd id="summaryTime">-</dd></div>
+                <div><dt>Seats</dt><dd id="summarySeats">-</dd></div>
+                <div><dt>Total</dt><dd id="summaryTotal">₹0</dd></div>
+              </dl>
+              <button id="lockButton" class="primary-button">Lock seats</button>
+              <button id="bookButton" class="primary-button warm">Book tickets</button>
+              <div id="bookingOutput" class="action-result compact-result" aria-live="polite"></div>
+            </aside>
+          </div>
+        </section>
+
+        <section id="admin" class="admin-shell">
+          <section id="adminGate" class="admin-gate panel">
+            <div>
+              <span class="eyebrow">Admin Access</span>
+              <h2>Protected dashboard</h2>
+              <p>Enter the project admin password to manage movies and inspect service health.</p>
+            </div>
+            <form id="adminPasswordForm" class="gate-form">
+              <label>Admin password<input id="adminPasswordInput" name="password" type="password" autocomplete="current-password" required /></label>
+              <button class="primary-button" type="submit">Unlock admin</button>
+            </form>
+            <div id="adminGateMessage" class="inline-message" aria-live="polite"></div>
+          </section>
+
+          <div id="adminContent" class="admin-layout hidden">
+            <section class="panel">
+              <div class="section-head compact">
+                <div>
+                  <span class="eyebrow">Backend status</span>
+                  <h2>Service Health</h2>
+                </div>
+                <button id="refreshHealth" class="secondary-button">Check</button>
+              </div>
+              <div id="healthGrid" class="health-grid"></div>
+            </section>
+
+            <section class="panel">
+              <div class="section-head compact">
+                <div>
+                  <span class="eyebrow">Admin</span>
+                  <h2>Add a Movie</h2>
+                </div>
+                <button id="lockAdmin" class="secondary-button" type="button">Lock</button>
+              </div>
+              <form id="movieForm" class="admin-form">
+                <label>Title<input name="title" required /></label>
+                <label>Duration<input name="duration" type="number" min="1" required /></label>
+                <label>Languages<input name="language" placeholder="Tamil, English" /></label>
+                <label>Genres<input name="genres" placeholder="Action, Drama" /></label>
+                <label class="full">Poster URL<input name="posterUrl" type="url" /></label>
+                <label class="full">Description<textarea name="description" rows="3"></textarea></label>
+                <button class="primary-button" type="submit">Create movie</button>
+              </form>
+              <div id="adminOutput" class="action-result" aria-live="polite"></div>
+            </section>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <aside id="accountPanel" class="account-panel" aria-hidden="true">
+      <div class="account-card">
+        <button id="closeAccount" class="icon-button close" title="Close">×</button>
+        <div class="section-head compact">
+          <div>
+            <span class="eyebrow">Account</span>
+            <h2 id="accountTitle">Sign in</h2>
+          </div>
+        </div>
+
+        <div id="signedOut">
+          <div class="demo-box">
+            <strong>Demo credentials</strong>
+            <span>demo@movieticket.test / SecurePass123!</span>
+            <span>admin@movieticket.test / SecurePass123!</span>
+          </div>
+          <form id="loginForm" class="stack-form">
+            <label>Email<input name="email" type="email" value="demo@movieticket.test" required /></label>
+            <label>Password<input name="password" type="password" value="SecurePass123!" required /></label>
+            <button class="primary-button" type="submit">Sign in</button>
+          </form>
+          <details>
+            <summary>Create new account</summary>
+            <form id="signupForm" class="stack-form">
+              <label>First name<input name="firstName" required /></label>
+              <label>Last name<input name="lastName" required /></label>
+              <label>Email<input name="email" type="email" required /></label>
+              <label>Password<input name="password" type="password" value="SecurePass123!" required /></label>
+              <button class="secondary-button" type="submit">Sign up</button>
+            </form>
+          </details>
+        </div>
+
+        <div id="signedIn" class="hidden">
+          <div id="userBadge" class="user-badge"></div>
+          <button id="loadBookings" class="secondary-button">View my tickets</button>
+          <button id="logoutButton" class="secondary-button">Sign out</button>
+          <div id="ticketsOutput" class="ticket-list" aria-live="polite"></div>
+        </div>
+      </div>
+    </aside>
+
+    <div id="toast" class="toast hidden"></div>
+    <script src="./app.js?v=8"></script>
+  </body>
+</html>
